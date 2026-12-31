@@ -26,6 +26,9 @@ class ModsMenuState extends MusicBeatState
 
 	var bgList:FlxSprite;
 	var buttonReload:MenuButton;
+	var buttonOptimize:MenuButton;
+	var optimizeText:FlxText;
+	var optimizeTimer:Float = 0;
 	//var buttonModFolder:MenuButton;
 	var buttonEnableAll:MenuButton;
 	var buttonDisableAll:MenuButton;
@@ -99,8 +102,21 @@ class ModsMenuState extends MusicBeatState
 		var buttonWidth = Std.int(bgList.width);
 		var buttonHeight = 80;
 
-		buttonReload = new MenuButton(buttonX, bgList.y + bgList.height + 20, buttonWidth, buttonHeight, Language.getPhrase('reload_button', 'RELOAD'), reload);
+		buttonReload = new MenuButton(buttonX, bgList.y + bgList.height + 20, Std.int(buttonWidth / 2) - 5, buttonHeight, Language.getPhrase('reload_button', 'RELOAD'), reload);
 		add(buttonReload);
+
+		buttonOptimize = new MenuButton(buttonX + buttonWidth / 2 + 5, buttonReload.y, Std.int(buttonWidth / 2) - 5, buttonHeight, Language.getPhrase('optimize_button', 'OPTIMIZE'), requestOptimize);
+		for (txt in [buttonOptimize.textOn, buttonOptimize.textOff])
+		{
+			var oldX = txt.x + txt.width / 2;
+			var oldY = txt.y + txt.height / 2;
+			txt.setScale(0.38);
+			txt.setPosition(oldX - txt.width / 2, oldY - txt.height / 2);
+		}
+		add(buttonOptimize);
+
+		optimizeText = new FlxText(40, 8, FlxG.width - 80, "", 16);
+		optimizeText.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.YELLOW, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		
 		var myY = buttonReload.y + buttonReload.bg.height + 20;
 		/*buttonModFolder = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, "MODS FOLDER", function() {
@@ -291,6 +307,7 @@ class ModsMenuState extends MusicBeatState
 		
 		add(bgList);
 		add(modsGroup);
+		add(optimizeText);
 		_lastControllerMode = controls.controllerMode;
 
 		#if mobile
@@ -312,6 +329,14 @@ class ModsMenuState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
+		optimizeTimer -= elapsed;
+		if(optimizeTimer <= 0)
+		{
+			optimizeTimer = 1;
+			var status:String = optimizerFile('optimize_status.txt');
+			if(FileSystem.exists(status)) optimizeText.text = File.getContent(status);
+		}
+
 		if(controls.BACK #if android || FlxG.android.justReleased.BACK #end && hoveringOnMods)
 		{
 			saveTxt();
@@ -765,6 +790,28 @@ class ModsMenuState extends MusicBeatState
 	{
 		buttonEnableAll.visible = buttonEnableAll.enabled = modsList.disabled.length > 0;
 		buttonDisableAll.visible = buttonDisableAll.enabled = !buttonEnableAll.visible;
+	}
+
+	// Talks to "fnf2.py --watch" running in Termux through two small files.
+	function optimizerFile(name:String):String
+		return #if mobile StorageSystem.getDirectory() + #end name;
+
+	function requestOptimize()
+	{
+		var curMod:ModItem = modsGroup.members[curSelectedMod];
+		if(curMod == null) return;
+
+		try
+		{
+			var status:String = optimizerFile('optimize_status.txt');
+			if(FileSystem.exists(status)) FileSystem.deleteFile(status);
+			File.saveContent(optimizerFile('optimize_request.txt'), curMod.folder);
+			optimizeText.text = 'Waiting for Termux: ' + optimizerFile('optimize_request.txt');
+		}
+		catch(e:Dynamic)
+			optimizeText.text = 'Optimize failed: ' + e;
+
+		FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
 	}
 
 	function reload()
